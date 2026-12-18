@@ -20,7 +20,7 @@ export interface DangerousCommandCheck {
 /**
  * Check if a tool execution is dangerous
  */
-export function checkDangerousCommand(toolName: string, args: any): DangerousCommandCheck {
+export function checkDangerousCommand(toolName: string, args: Record<string, unknown>): DangerousCommandCheck {
   const config = getDangerousConfig(toolName);
 
   if (!config) {
@@ -33,7 +33,8 @@ export function checkDangerousCommand(toolName: string, args: any): DangerousCom
 
   // Get the command from the appropriate parameter
   const commandParam = config.commandParam || 'command';
-  const command = args[commandParam] || '';
+  const rawCommand = args[commandParam];
+  const command = typeof rawCommand === 'string' ? rawCommand : '';
 
   return {
     isDangerous: isCommandDangerous(toolName, command),

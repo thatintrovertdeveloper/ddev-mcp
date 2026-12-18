@@ -15,7 +15,7 @@ export interface LogEntry {
   level: LogLevel;
   context: string;
   message: string;
-  meta?: Record<string, any>;
+  meta?: Record<string, unknown>;
 }
 
 export class Logger {
@@ -27,7 +27,7 @@ export class Logger {
     this.logLevel = logLevel;
   }
 
-  private log(level: LogLevel, message: string, meta?: Record<string, any>): void {
+  private log(level: LogLevel, message: string, meta?: Record<string, unknown>): void {
     if (level < this.logLevel) {
       return;
     }
@@ -43,38 +43,27 @@ export class Logger {
     const levelName = LogLevel[level];
     const output = `[${entry.timestamp}] [${levelName}] [${this.context}] ${message}`;
 
+    // Always write to stderr: stdout carries the MCP stdio protocol.
     if (meta && Object.keys(meta).length > 0) {
-      if (level >= LogLevel.ERROR) {
-        console.error(output, meta);
-      } else if (level >= LogLevel.WARN) {
-        console.warn(output, meta);
-      } else {
-        console.log(output, meta);
-      }
+      console.error(output, meta);
     } else {
-      if (level >= LogLevel.ERROR) {
-        console.error(output);
-      } else if (level >= LogLevel.WARN) {
-        console.warn(output);
-      } else {
-        console.log(output);
-      }
+      console.error(output);
     }
   }
 
-  debug(message: string, meta?: Record<string, any>): void {
+  debug(message: string, meta?: Record<string, unknown>): void {
     this.log(LogLevel.DEBUG, message, meta);
   }
 
-  info(message: string, meta?: Record<string, any>): void {
+  info(message: string, meta?: Record<string, unknown>): void {
     this.log(LogLevel.INFO, message, meta);
   }
 
-  warn(message: string, meta?: Record<string, any>): void {
+  warn(message: string, meta?: Record<string, unknown>): void {
     this.log(LogLevel.WARN, message, meta);
   }
 
-  error(message: string, meta?: Record<string, any>): void {
+  error(message: string, meta?: Record<string, unknown>): void {
     this.log(LogLevel.ERROR, message, meta);
   }
 

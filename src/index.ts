@@ -8,8 +8,7 @@
 import { DDEVMCPServer } from './server/index.js';
 import { Logger, LogLevel } from './utils/logger.js';
 import { getCurrentWorkingDirectorySync } from './utils/directory.js';
-
-const logger = new Logger('Main');
+import { VERSION } from './version.js';
 
 async function main() {
   // Parse command line arguments
@@ -52,12 +51,12 @@ CakePHP, Craft CMS, and all other DDEV-supported project types.
 
 For more information, visit: https://github.com/codingsasi/ddev-mcp
 `);
-    process.exit(0);
+    return;
   }
 
   if (showVersion) {
-    console.log(`ddev-mcp v1.0.0`);
-    process.exit(0);
+    console.log(`ddev-mcp v${VERSION}`);
+    return;
   }
 
   // Configure logging
@@ -73,7 +72,7 @@ For more information, visit: https://github.com/codingsasi/ddev-mcp
     const workingDirectory = await getCurrentWorkingDirectorySync(mainLogger);
 
     mainLogger.info('Starting DDEV MCP Server', {
-      version: '1.0.0',
+      version: VERSION,
       nodeVersion: process.version,
       platform: process.platform,
       logLevel: LogLevel[logLevel],
@@ -129,12 +128,12 @@ For more information, visit: https://github.com/codingsasi/ddev-mcp
       error: error instanceof Error ? error.message : String(error),
       stack: error instanceof Error ? error.stack : undefined
     });
-    process.exit(1);
+    process.exitCode = 1;
   }
 }
 
 // Run the main function
 main().catch((error) => {
   console.error('Fatal error:', error);
-  process.exit(1);
+  process.exitCode = 1;
 });

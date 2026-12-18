@@ -3,12 +3,19 @@
  * Handles safe execution of shell commands with proper error handling
  */
 
-import { exec, execSync, spawn } from 'child_process';
+import { exec } from 'child_process';
 import { promisify } from 'util';
 import { CommandResult } from '../types/index.js';
 import { Logger } from './logger.js';
 
 const execAsync = promisify(exec);
+
+/**
+ * Quote a value for safe interpolation into a POSIX shell command.
+ */
+export function shellQuote(value: string): string {
+  return "'" + value.replace(/'/g, "'\\''") + "'";
+}
 
 export interface ExecOptions {
   cwd?: string;
@@ -44,7 +51,12 @@ export class CommandExecutor {
       const parsed = envMax !== undefined && envMax !== '' ? parseInt(envMax, 10) : NaN;
       const defaultMaxBuffer =
         Number.isFinite(parsed) && parsed > 0 ? parsed : 2 * 1024 * 1024; // 2 MiB default
-      const finalOptions: any = {
+      const finalOptions: {
+        maxBuffer: number;
+        env: NodeJS.ProcessEnv;
+        cwd?: string;
+        timeout?: number;
+      } = {
         maxBuffer: options.maxBuffer ?? defaultMaxBuffer,
         env: { ...process.env, ...options.env },
       };
@@ -54,7 +66,7 @@ export class CommandExecutor {
 
       if (workingDir && command.startsWith('ddev ')) {
         // Use cd to preserve symlinks for DDEV commands
-        finalCommand = `cd "${workingDir}" && ${command}`;
+        finalCommand = `cd ${shellQuote(workingDir)} && ${command}`;
         // Don't set cwd option when using cd in the command
       } else {
         // For non-DDEV commands, use the normal cwd option
@@ -79,14 +91,19 @@ export class CommandExecutor {
       });
 
       return result;
-    } catch (error: any) {
+    } catch (error) {
       const duration = Date.now() - startTime;
+      const execError = error as Error & {
+        stdout?: string | Buffer;
+        stderr?: string | Buffer;
+        code?: number | string;
+      };
 
       const result: CommandResult = {
         success: false,
-        output: error.stdout?.toString().trim() || '',
-        error: error.stderr?.toString().trim() || error.message,
-        exitCode: error.code || 1,
+        output: execError.stdout?.toString().trim() || '',
+        error: execError.stderr?.toString().trim() || execError.message,
+        exitCode: typeof execError.code === 'number' ? execError.code : 1,
         duration
       };
 
@@ -166,8 +183,8 @@ export class CommandExecutor {
       return process.env.PWD;
     }
 
-    // Fallback to execSync pwd
-    const result = execSync('pwd');
-    return result.toString().trim();
+    // Fallback to the pwd binary
+    const { stdout } = await execAsync('pwd');
+    return stdout.toString().trim();
   }
 }

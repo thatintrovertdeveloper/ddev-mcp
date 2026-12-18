@@ -416,7 +416,7 @@ export function getToolNames(): string[] {
 /**
  * Validate tool arguments against schema
  */
-export function validateToolArguments(toolName: string, args: any): { valid: boolean; errors?: string[] } {
+export function validateToolArguments(toolName: string, args: Record<string, unknown>): { valid: boolean; errors?: string[] } {
   const tool = getToolDefinition(toolName);
   if (!tool) {
     return { valid: false, errors: [`Unknown tool: ${toolName}`] };

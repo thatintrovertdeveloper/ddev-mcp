@@ -114,8 +114,17 @@ export interface ToolCallRequest {
   method: string;
   params: {
     name: string;
-    arguments?: Record<string, any>;
+    arguments?: Record<string, unknown>;
   };
+}
+
+export interface ToolInputSchemaProperty {
+  type?: 'string' | 'number' | 'boolean' | 'array' | 'object';
+  description?: string;
+  items?: ToolInputSchemaProperty;
+  enum?: unknown[];
+  default?: unknown;
+  [key: string]: unknown;
 }
 
 export interface ToolDefinition {
@@ -123,12 +132,12 @@ export interface ToolDefinition {
   description: string;
   inputSchema: {
     type: 'object';
-    properties: Record<string, any>;
+    properties: Record<string, ToolInputSchemaProperty>;
     required?: string[];
   };
 }
 
 export interface MCPError extends Error {
   code?: string;
-  data?: any;
+  data?: unknown;
 }

@@ -15,8 +15,15 @@ import {
 import { DDEVOperations } from '../ddev/operations.js';
 import { Logger, LogLevel } from '../utils/logger.js';
 import { DDEV_TOOLS, validateToolArguments } from './tools.js';
-import { CommandResult } from '../types/index.js';
+import type {
+  CommandResult,
+  DDEVCommandOptions,
+  DDEVExportDBOptions,
+  DDEVImportDBOptions,
+  DDEVStartOptions
+} from '../types/index.js';
 import { checkDangerousCommand, createBlockedCommandResult, areDangerousCommandsAllowed } from '../utils/dangerous-commands.js';
+import { VERSION } from '../version.js';
 
 export class DDEVMCPServer {
   private server: Server;
@@ -31,7 +38,7 @@ export class DDEVMCPServer {
     this.server = new Server(
       {
         name: 'ddev-mcp',
-        version: '1.0.0',
+        version: VERSION,
       },
       {
         capabilities: {
@@ -70,7 +77,7 @@ export class DDEVMCPServer {
         }
 
         // Execute the tool
-        const result = await this.executeToolCall(name, args);
+        const result = await this.executeTool(name, args);
 
         return {
           content: [
@@ -99,11 +106,7 @@ export class DDEVMCPServer {
     });
   }
 
-  private async executeToolCall(toolName: string, args: any): Promise<CommandResult> {
-    return await this.executeTool(toolName, args);
-  }
-
-  private async executeTool(toolName: string, args: any): Promise<CommandResult> {
+  private async executeTool(toolName: string, args: Record<string, unknown>): Promise<CommandResult> {
     // Check if this tool execution is dangerous
     const dangerousCheck = checkDangerousCommand(toolName, args);
 
@@ -111,48 +114,56 @@ export class DDEVMCPServer {
       return createBlockedCommandResult(
         toolName,
         dangerousCheck.command,
-        args.projectPath || 'unknown',
+        typeof args.projectPath === 'string' ? args.projectPath : 'unknown',
         dangerousCheck.config?.description || 'This command can affect production'
       );
     }
 
+    // Arguments were validated against the tool's JSON schema before dispatch;
+    // these casts narrow the validated record to each method's options type.
     switch (toolName) {
       case 'ddev_start':
-        return await this.ddevOps.start(args);
+        return await this.ddevOps.start(args as DDEVStartOptions);
       case 'ddev_stop':
-        return await this.ddevOps.stop(args);
+        return await this.ddevOps.stop(args as DDEVCommandOptions);
       case 'ddev_restart':
-        return await this.ddevOps.restart(args);
+        return await this.ddevOps.restart(args as DDEVCommandOptions);
       case 'ddev_describe':
-        return await this.ddevOps.describe(args);
+        return await this.ddevOps.describe(args as DDEVCommandOptions);
       case 'ddev_list':
-        return await this.ddevOps.list(args);
+        return await this.ddevOps.list(args as { activeOnly?: boolean });
       case 'ddev_logs':
-        return await this.ddevOps.logs(args);
+        return await this.ddevOps.logs(args as DDEVCommandOptions & { service?: string; follow?: boolean; tail?: number });
 
       // Database Operations
       case 'ddev_import_db':
-        return await this.ddevOps.importDB(args);
+        return await this.ddevOps.importDB(args as DDEVImportDBOptions);
       case 'ddev_export_db':
-        return await this.ddevOps.exportDB(args);
+        return await this.ddevOps.exportDB(args as DDEVExportDBOptions);
       case 'ddev_snapshot':
-        return await this.ddevOps.snapshot(args);
+        return await this.ddevOps.snapshot(args as DDEVCommandOptions & {
+          action?: 'create' | 'list' | 'restore' | 'cleanup';
+          name?: string;
+          snapshotName?: string;
+          all?: boolean;
+          yes?: boolean;
+        });
 
       // Universal Command Executor (PRIMARY TOOL)
       case 'ddev_exec':
-        return await this.ddevOps.exec(args);
+        return await this.ddevOps.exec(args as unknown as DDEVCommandOptions & { command: string; service?: string; workdir?: string });
 
       // Utilities
       case 'ddev_poweroff':
-        return await this.ddevOps.poweroff(args);
+        return await this.ddevOps.poweroff();
       case 'ddev_version':
-        return await this.ddevOps.version(args);
+        return await this.ddevOps.version();
       case 'ddev_help':
-        return await this.ddevOps.help(args);
+        return await this.ddevOps.help(args as DDEVCommandOptions & { command?: string; subcommand?: string });
 
       // User Interaction Tools
       case 'message_complete_notification':
-        return await this.ddevOps.sendNotification(args);
+        return await this.ddevOps.sendNotification(args as { title: string; message: string });
 
       default:
         throw new McpError(

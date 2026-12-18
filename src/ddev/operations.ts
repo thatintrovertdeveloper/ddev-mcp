@@ -15,8 +15,11 @@ import {
   DDEVStatus,
   WordPressSiteInfo
 } from '../types/index.js';
-import { CommandExecutor } from '../utils/command.js';
+import { CommandExecutor, shellQuote } from '../utils/command.js';
 import { Logger } from '../utils/logger.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Stats } from 'node:fs';
 
 export class DDEVOperations {
   private commandExecutor: CommandExecutor;
@@ -917,26 +920,28 @@ export class DDEVOperations {
     const startTime = Date.now();
 
     try {
-      // Resolve the path (handle ~ and relative paths)
-      const resolvedPath = options.path.replace('~', process.env.HOME || '~');
+      // Resolve the path (expand a leading ~ and make relative paths absolute)
+      const expandedPath = options.path.replace(/^~(?=$|\/)/, process.env.HOME || '~');
+      const resolvedPath = path.resolve(expandedPath);
 
-      // Check if directory exists
-      const fs = await import('fs');
-      const path = await import('path');
-
-      if (!fs.existsSync(resolvedPath)) {
+      // Check that the path exists and is a directory
+      let stat: Stats;
+      try {
+        stat = await fs.promises.stat(resolvedPath);
+      } catch (error) {
         const duration = Date.now() - startTime;
+        const code = (error as NodeJS.ErrnoException).code;
         return {
           success: false,
           output: '',
-          error: `Directory does not exist: ${resolvedPath}`,
+          error: code === 'ENOENT'
+            ? `Directory does not exist: ${resolvedPath}`
+            : `Cannot access directory: ${resolvedPath} (${code})`,
           exitCode: 1,
           duration
         };
       }
 
-      // Check if it's a directory
-      const stat = fs.statSync(resolvedPath);
       if (!stat.isDirectory()) {
         const duration = Date.now() - startTime;
         return {
@@ -949,7 +954,7 @@ export class DDEVOperations {
       }
 
       // Test cd command to verify path works (preserves symlinks)
-      const cdResult = await this.commandExecutor.execute(`cd "${resolvedPath}" && pwd`, {
+      const cdResult = await this.commandExecutor.execute(`cd ${shellQuote(resolvedPath)} && pwd`, {
       });
 
       if (!cdResult.success) {
@@ -976,8 +981,12 @@ export class DDEVOperations {
       // Verify it's a DDEV project if requested
       if (options.verify !== false) {
         const ddevConfigPath = path.join(resolvedPath, '.ddev', 'config.yaml');
+        const hasDdevConfig = await fs.promises
+          .stat(ddevConfigPath)
+          .then((configStat) => configStat.isFile())
+          .catch(() => false);
 
-        if (fs.existsSync(ddevConfigPath)) {
+        if (hasDdevConfig) {
           // Try to get DDEV project info using the symlink path
           try {
             const statusResult = await this.commandExecutor.executeDDEV('status', [], {
@@ -1444,41 +1453,25 @@ export class DDEVOperations {
 
     this.logger.info('Sending notification', { title, message });
 
-    try {
-      // Try to use node-notifier for system notifications
-      const notifier = await import('node-notifier').catch(() => null);
-
-      if (notifier) {
-        notifier.default.notify({
-          title,
-          message,
-        });
-      } else {
-        // Fallback to console notification
-        console.log(`\n🔔 ${title}: ${message}\n`);
+    // Best-effort desktop notification; the tool result always carries the message.
+    // Dynamic import: node-notifier is optional and must not break startup when missing.
+    const notifier = await import('node-notifier').catch(() => null);
+    if (notifier) {
+      try {
+        notifier.default.notify({ title, message });
+      } catch {
+        // Ignore notification delivery failures.
       }
-
-      const notificationText = `NOTIFICATION: ${title}\n${message}`;
-      return {
-        success: true,
-        output: notificationText,
-        error: undefined,
-        exitCode: 0,
-        duration: 0
-      };
-    } catch (error) {
-      // Fallback to console if notification fails
-      console.log(`\n🔔 ${title}: ${message}\n`);
-
-      const notificationText = `NOTIFICATION: ${title}\n${message}`;
-      return {
-        success: true,
-        output: notificationText,
-        error: undefined,
-        exitCode: 0,
-        duration: 0
-      };
     }
+
+    const notificationText = `NOTIFICATION: ${title}\n${message}`;
+    return {
+      success: true,
+      output: notificationText,
+      error: undefined,
+      exitCode: 0,
+      duration: 0
+    };
   }
 
 }
